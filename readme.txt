@@ -88,7 +88,7 @@ Yes. In Settings, you can enable daily, weekly, or monthly scheduled scanning us
 No. It warns you that a monitored term was found so you can double check before continuing, but it will not block you from proceeding.
 
 = Are there hooks available for Developers? =
-Yes, there are plenty. You can visit our developer documentation here: https://pluginrx.com/docs/plugin/prohibited-terms-scanner/
+Yes, there are plenty. You can visit our developer documentation here: [https://pluginrx.com/docs/plugin/prohibited-terms-scanner/](https://pluginrx.com/docs/plugin/prohibited-terms-scanner/)
 
 = Where can I request features and get further support? =
 We recommend using our [website support forum](https://pluginrx.com/support/plugin/prohibited-terms-scanner/) as the primary method for requesting features and getting help. You can also reach out via our [Discord support server](https://discord.gg/3HnzNEJVnR) or the [WordPress.org support forum](https://wordpress.org/support/plugin/prohibited-terms-scanner/), but please note that WordPress.org doesn't always notify us of new posts, so it's not ideal for time-sensitive issues.
