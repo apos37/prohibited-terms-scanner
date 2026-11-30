@@ -549,11 +549,11 @@ class Settings {
             wp_send_json_error( __( 'Insufficient permissions.', 'prohibited-terms-scanner' ), 403 );
         }
 
-        $settings = isset( $_POST[ 'settings' ] ) ? wp_unslash( $_POST[ 'settings' ] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every value is sanitized individually in apply().
-
-        if ( ! is_array( $settings ) ) {
+        if ( ! isset( $_POST[ 'settings' ] ) || ! is_array( $_POST[ 'settings' ] ) ) {
             wp_send_json_error( __( 'Invalid data.', 'prohibited-terms-scanner' ) );
         }
+
+        $settings = $this->sanitize_input( wp_unslash( $_POST[ 'settings' ] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_input() whitelists and sanitizes every field.
 
         $this->apply( $settings );
 
@@ -565,14 +565,61 @@ class Settings {
 
 
     /**
-     * Sanitize and store the Settings tab values. Unchecked checkboxes arrive missing and are saved as off.
+     * Whitelist and sanitize submitted or imported settings. Unknown keys are dropped.
      *
-     * @param array $settings Raw values keyed by field name.
+     * @param array $input Unslashed values keyed by field name.
+     * @return array
+     */
+    public function sanitize_input( array $input ) : array {
+        $sanitized = [];
+
+        foreach ( [ 'location_types', 'post_types', 'taxonomies', 'view_roles', 'scan_roles' ] as $field ) {
+            if ( isset( $input[ $field ] ) ) {
+                $sanitized[ $field ] = array_values( array_filter( array_map( 'sanitize_key', array_filter( (array) $input[ $field ], 'is_scalar' ) ) ) );
+            }
+        }
+
+        foreach ( [ 'batch_size', 'snippet_padding' ] as $field ) {
+            if ( isset( $input[ $field ] ) && is_scalar( $input[ $field ] ) ) {
+                $sanitized[ $field ] = absint( $input[ $field ] );
+            }
+        }
+
+        foreach ( [ 'public_only', 'default_case_sensitive', 'default_strict', 'warning_enabled', 'pdf_page_lookup', 'cron_enabled', 'clear_data_on_uninstall' ] as $field ) {
+            if ( isset( $input[ $field ] ) ) {
+                $sanitized[ $field ] = ! empty( $input[ $field ] ) && 'false' !== $input[ $field ];
+            }
+        }
+
+        if ( isset( $input[ 'cron_frequency' ] ) && is_string( $input[ 'cron_frequency' ] ) ) {
+            $sanitized[ 'cron_frequency' ] = sanitize_key( $input[ 'cron_frequency' ] );
+        }
+
+        if ( isset( $input[ 'warning_terms' ] ) && is_array( $input[ 'warning_terms' ] ) ) {
+            $sanitized[ 'warning_terms' ] = $this->sanitize_terms( $input[ 'warning_terms' ] );
+        } elseif ( isset( $input[ 'warning_terms_json' ] ) && is_string( $input[ 'warning_terms_json' ] ) ) {
+            $decoded = json_decode( $input[ 'warning_terms_json' ], true );
+
+            if ( is_array( $decoded ) ) {
+                $sanitized[ 'warning_terms' ] = $this->sanitize_terms( $decoded );
+            } elseif ( '' !== trim( $input[ 'warning_terms_json' ] ) ) {
+                ErrorLog::instance()->log( 'settings_save', 'Failed to decode warning_terms_json: ' . json_last_error_msg() );
+            }
+        }
+
+        return $sanitized;
+    } // End sanitize_input()
+
+
+    /**
+     * Store the Settings tab values. Unchecked checkboxes arrive missing and are saved as off.
+     *
+     * @param array $settings Values from sanitize_input().
      * @return void
      */
     public function apply( array $settings ) : void {
         $keys = function( string $field, array $allowed ) use ( $settings ) : array {
-            $values = isset( $settings[ $field ] ) ? array_map( 'sanitize_key', (array) $settings[ $field ] ) : [];
+            $values = isset( $settings[ $field ] ) ? (array) $settings[ $field ] : [];
 
             return array_values( array_intersect( $values, $allowed ) );
         };
@@ -613,14 +660,8 @@ class Settings {
         $frequency = isset( $settings[ 'cron_frequency' ] ) && is_string( $settings[ 'cron_frequency' ] ) ? sanitize_key( $settings[ 'cron_frequency' ] ) : 'daily';
         update_option( self::OPT_CRON_FREQUENCY, in_array( $frequency, self::CRON_FREQUENCIES, true ) ? $frequency : 'daily', false );
 
-        if ( isset( $settings[ 'warning_terms_json' ] ) && is_string( $settings[ 'warning_terms_json' ] ) ) {
-            $decoded = json_decode( $settings[ 'warning_terms_json' ], true );
-
-            if ( is_array( $decoded ) ) {
-                $this->save_warning_terms( $decoded );
-            } elseif ( '' !== trim( $settings[ 'warning_terms_json' ] ) ) {
-                ErrorLog::instance()->log( 'settings_save', 'Failed to decode warning_terms_json: ' . json_last_error_msg() );
-            }
+        if ( isset( $settings[ 'warning_terms' ] ) && is_array( $settings[ 'warning_terms' ] ) ) {
+            $this->save_warning_terms( $settings[ 'warning_terms' ] );
         }
 
         do_action( 'ptscanner_reschedule_cron' );
@@ -628,7 +669,7 @@ class Settings {
         /**
          * Fires after the Settings tab is saved.
          *
-         * @param array $settings Raw submitted values. Sanitize anything you read from it.
+         * @param array $settings Sanitized values from Settings::sanitize_input().
          */
         do_action( 'ptscanner_settings_saved', $settings );
     } // End apply()

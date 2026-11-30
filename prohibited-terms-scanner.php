@@ -3,7 +3,7 @@
  * Plugin Name:         Prohibited Terms Scanner
  * Plugin URI:          https://pluginrx.com/plugin/prohibited-terms-scanner/
  * Description:         Scan pages, posts, media, and files for prohibited terms and phrases.
- * Version:             1.3.0
+ * Version:             1.3.0.1
  * Requires at least:   6.0
  * Requires PHP:        8.0
  * Author:              PluginRx
@@ -257,6 +257,12 @@ final class Bootstrap {
      * @return void
      */
     public function notice_php_version() : void {
+        $screen = get_current_screen();
+
+        if ( ! $screen || 'plugins' !== $screen->base || ! current_user_can( 'activate_plugins' ) ) {
+            return;
+        }
+
         echo '<div class="notice notice-error"><p>' . esc_html__( 'Prohibited Terms Scanner requires a newer version of PHP. Please contact your host to upgrade.', 'prohibited-terms-scanner' ) . '</p></div>';
     } // End notice_php_version()
 

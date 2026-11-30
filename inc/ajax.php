@@ -50,60 +50,29 @@ class Ajax {
         add_action( 'wp_ajax_ptscanner_save_external_link_note', [ $this, 'save_external_link_note' ] );
         add_action( 'wp_ajax_ptscanner_save_scan_duration', [ $this, 'save_scan_duration' ] );
         add_action( 'wp_ajax_ptscanner_check_media_usage', [ $this, 'check_media_usage' ] );
-
-        // Start buffering as early as possible (plugins_loaded, when this
-        // class is instantiated) so any stray output from other plugins'
-        // hooks running later (e.g. on admin_init, before our AJAX handler
-        // even runs) gets captured and discarded rather than corrupting
-        // our JSON response.
-        if ( wp_doing_ajax() && isset( $_POST[ 'action' ] ) && 0 === strpos( sanitize_key( wp_unslash( $_POST[ 'action' ] ) ), 'ptscanner_' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-            ob_start();
-        }
     } // End __construct()
 
 
     /**
-     * Send a JSON success response, first discarding any stray output that
-     * accumulated in the buffer since this class was constructed
+     * Send a JSON success response
      *
      * @param array $data
      * @return void
      */
     private function send_success( array $data = [] ) {
-        $this->discard_stray_output();
-
         wp_send_json_success( $data );
     } // End send_success()
 
 
     /**
-     * Send a JSON error response, first discarding any stray output
+     * Send a JSON error response
      *
      * @param array $data
      * @return void
      */
     private function send_error( array $data = [] ) {
-        $this->discard_stray_output();
-
         wp_send_json_error( $data );
     } // End send_error()
-
-
-    /**
-     * Discard any buffered output, logging it if non-empty so stray output
-     * from other plugins/hooks is visible on the Errors page for diagnosis
-     *
-     * @return void
-     */
-    private function discard_stray_output() {
-        if ( ob_get_level() > 0 ) {
-            $stray_output = ob_get_clean();
-
-            if ( '' !== trim( $stray_output ) ) {
-                ErrorLog::instance()->log( 'stray_output', 'Unexpected output before JSON response: ' . substr( $stray_output, 0, 500 ) );
-            }
-        }
-    } // End discard_stray_output()
 
 
     /**
@@ -140,8 +109,7 @@ class Ajax {
             return;
         }
 
-        $raw     = isset( $_POST[ 'terms' ] ) ? wp_unslash( $_POST[ 'terms' ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-        $raw     = is_string( $raw ) ? $raw : '';
+        $raw     = isset( $_POST[ 'terms' ] ) && is_string( $_POST[ 'terms' ] ) ? wp_unslash( $_POST[ 'terms' ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- raw JSON is decoded, then every term is sanitized by sanitize_terms() before use.
         $decoded = json_decode( $raw, true );
 
         if ( ! is_array( $decoded ) ) {
@@ -149,7 +117,9 @@ class Ajax {
             return;
         }
 
-        Settings::instance()->save_terms( $decoded );
+        $settings = Settings::instance();
+
+        $settings->save_terms( $settings->sanitize_terms( $decoded ) );
 
         $this->send_success( [ 'message' => __( 'Terms saved.', 'prohibited-terms-scanner' ) ] );
     } // End save_terms()

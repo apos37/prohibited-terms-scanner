@@ -293,7 +293,9 @@ class OmittedSourcesPage {
      * @return void
      */
     public function bulk_action_notice() {
-        if ( empty( $_REQUEST[ 'ptscanner_bulk_omitted' ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        $screen = get_current_screen();
+
+        if ( ! $screen || ! in_array( $screen->base, [ 'edit', 'upload' ], true ) || empty( $_REQUEST[ 'ptscanner_bulk_omitted' ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             return;
         }
 

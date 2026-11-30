@@ -107,28 +107,48 @@ class ImportExport {
     public function ajax_import() : void {
         $this->verify_request();
 
-        $payload = isset( $_POST[ 'payload' ] ) ? wp_unslash( $_POST[ 'payload' ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked in verify_request(); raw JSON, every value is sanitized in Settings::sanitize_terms() and Settings::apply().
-        $data    = is_string( $payload ) ? json_decode( trim( str_replace( "\xEF\xBB\xBF", '', $payload ) ), true ) : null;
+        $payload = isset( $_POST[ 'payload' ] ) && is_string( $_POST[ 'payload' ] ) ? wp_unslash( $_POST[ 'payload' ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked in verify_request(); raw JSON is decoded, then every value is sanitized by sanitize_import() before use.
+        $data    = $this->sanitize_import( json_decode( trim( str_replace( "\xEF\xBB\xBF", '', $payload ) ), true ) );
 
-        if ( ! is_array( $data ) || ! isset( $data[ 'terms' ] ) || ! is_array( $data[ 'terms' ] ) ) {
+        if ( null === $data ) {
             wp_send_json_error( __( 'That file is not a valid Prohibited Terms Scanner export.', 'prohibited-terms-scanner' ) );
         }
 
         $settings = Settings::instance();
-        $incoming = isset( $data[ 'settings' ] ) && is_array( $data[ 'settings' ] ) ? $data[ 'settings' ] : $this->map_legacy( $data );
 
         $settings->save_terms( $data[ 'terms' ] );
-        $settings->apply( array_merge( $settings->current(), $incoming ) );
+        $settings->apply( array_merge( $settings->sanitize_input( $settings->current() ), $data[ 'settings' ] ) );
 
         /**
          * Fires after settings are imported.
          *
-         * @param array $data Decoded import file. Sanitize anything you read from it.
+         * @param array $data Sanitized import: [ 'terms' => array, 'settings' => array ].
          */
         do_action( 'ptscanner_settings_imported', $data );
 
         wp_send_json_success( __( 'Settings imported. Reloading...', 'prohibited-terms-scanner' ) );
     } // End ajax_import()
+
+
+    /**
+     * Sanitize a decoded import file into terms and settings. Returns null when it isn't an export.
+     *
+     * @param mixed $decoded Result of json_decode().
+     * @return array|null
+     */
+    private function sanitize_import( $decoded ) : ?array {
+        if ( ! is_array( $decoded ) || ! isset( $decoded[ 'terms' ] ) || ! is_array( $decoded[ 'terms' ] ) ) {
+            return null;
+        }
+
+        $settings = Settings::instance();
+        $incoming = isset( $decoded[ 'settings' ] ) && is_array( $decoded[ 'settings' ] ) ? $decoded[ 'settings' ] : $this->map_legacy( $decoded );
+
+        return [
+            'terms'    => $settings->sanitize_terms( $decoded[ 'terms' ] ),
+            'settings' => $settings->sanitize_input( $incoming ),
+        ];
+    } // End sanitize_import()
 
 
     /**

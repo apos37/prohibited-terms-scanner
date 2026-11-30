@@ -337,50 +337,51 @@ class Scanner {
      * @return string
      */
     public function safe_do_shortcode( $content, $post_id ) : string {
-        $previous_handler = set_error_handler( function ( $errno, $errstr ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
-            throw new \ErrorException( esc_html( $errstr ), 0, absint( $errno ) );
-        } );
+        $expanded = null;
+        $error    = null;
 
-        // Buffer locally around the shortcode expansion itself, since some
-        // shortcodes echo directly (e.g. admin-facing validation notices)
-        // rather than returning their output — this catches that regardless
-        // of what's happening with any outer buffer elsewhere in the request.
+        set_error_handler( [ $this, 'throw_shortcode_error' ] ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
+
+        // Some shortcodes echo instead of returning; capture that here and close the buffer before anything else runs.
         ob_start();
 
         try {
-            $expanded    = do_shortcode( $content );
-            $stray_echo  = ob_get_clean();
-
-            restore_error_handler();
-
-            if ( '' !== trim( $stray_echo ) ) {
-                $shortcode_tags = $this->extract_shortcode_tags( $content );
-                $tags_list      = ! empty( $shortcode_tags ) ? implode( ', ', $shortcode_tags ) : 'none detected';
-
-                ErrorLog::instance()->log(
-                    'shortcode_echo',
-                    'A shortcode printed output directly instead of returning it (shortcode tag(s): ' . $tags_list . '): ' . substr( $stray_echo, 0, 500 ),
-                    [ 'post_id' => $post_id ]
-                );
-            }
-
-            return $expanded;
+            $expanded = do_shortcode( $content );
         } catch ( \Throwable $e ) {
-            ob_end_clean();
-            restore_error_handler();
+            $error = $e;
+        }
 
-            $shortcode_tags = $this->extract_shortcode_tags( $content );
-            $tags_list      = ! empty( $shortcode_tags ) ? implode( ', ', $shortcode_tags ) : 'none detected';
+        $stray_echo = (string) ob_get_clean();
 
-            ErrorLog::instance()->log(
-                'shortcode',
-                $e->getMessage() . ' (shortcode tag(s) on this post: ' . $tags_list . ')',
-                [ 'post_id' => $post_id ]
-            );
+        restore_error_handler();
+
+        $tags_list = implode( ', ', $this->extract_shortcode_tags( $content ) ) ?: 'none detected';
+
+        if ( null !== $error ) {
+            ErrorLog::instance()->log( 'shortcode', $error->getMessage() . ' (shortcode tag(s) on this post: ' . $tags_list . ')', [ 'post_id' => $post_id ] );
 
             return $content;
         }
+
+        if ( '' !== trim( $stray_echo ) ) {
+            ErrorLog::instance()->log( 'shortcode_echo', 'A shortcode printed output directly instead of returning it (shortcode tag(s): ' . $tags_list . '): ' . substr( $stray_echo, 0, 500 ), [ 'post_id' => $post_id ] );
+        }
+
+        return (string) $expanded;
     } // End safe_do_shortcode()
+
+
+    /**
+     * Error handler used while expanding shortcodes: turn PHP warnings into exceptions so they're logged
+     *
+     * @param int    $errno
+     * @param string $errstr
+     * @return bool
+     * @throws \ErrorException Always.
+     */
+    public function throw_shortcode_error( $errno, $errstr ) : bool {
+        throw new \ErrorException( esc_html( $errstr ), 0, absint( $errno ) );
+    } // End throw_shortcode_error()
 
 
     /**

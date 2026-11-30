@@ -4,7 +4,7 @@ Tags: content moderation, search, compliance, media library, scanner
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.3.0
+Stable tag: 1.3.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.txt
 
@@ -54,7 +54,7 @@ This plugin does not automatically remove or redact anything it finds. It is a d
 No. It only finds and reports flagged terms so you can review and fix them yourself. Nothing is edited or redacted automatically.
 
 = Will scanning slow down my site? =
-Scans run in batches over AJAX and only while you're actively on the Scanner page, not in the background or on every page load. You can adjust the batch size in Settings if scans are timing out or running too slowly on a large site.
+Manual scans (the Scan button on the Scanner page or the shortcode) run in batches over AJAX and only while that page stays open; closing it stops the scan. Scheduled scans, if you enable them in Settings, run separately in the background through WP-Cron. Nothing is scanned on regular page loads. You can adjust the batch size in Settings if manual scans are timing out or running too slowly on a large site.
 
 = What file types are supported for file content scanning? =
 File content scanning (optional, off by default) currently supports:
@@ -87,6 +87,12 @@ Yes. In Settings, you can enable daily, weekly, or monthly scheduled scanning us
 = Does the save/upload warning stop me from saving or uploading? =
 No. It warns you that a monitored term was found so you can double check before continuing, but it will not block you from proceeding.
 
+= Are there hooks available for Developers? =
+Yes, there are plenty. You can visit our developer documentation here: https://pluginrx.com/docs/plugin/prohibited-terms-scanner/
+
+= Where can I request features and get further support? =
+We recommend using our [website support forum](https://pluginrx.com/support/plugin/prohibited-terms-scanner/) as the primary method for requesting features and getting help. You can also reach out via our [Discord support server](https://discord.gg/3HnzNEJVnR) or the [WordPress.org support forum](https://wordpress.org/support/plugin/prohibited-terms-scanner/), but please note that WordPress.org doesn't always notify us of new posts, so it's not ideal for time-sensitive issues.
+
 == Third-Party Libraries ==
 
 This plugin bundles the following library:
@@ -104,6 +110,11 @@ This plugin bundles the following library:
 6. Front-end shortcode scanner for staff with Scan access
 
 == Changelog ==
+= 1.3.0.1 =
+* Fix: Settings, imports, and term lists are sanitized as soon as they are received; `ptscanner_settings_saved` and `ptscanner_settings_imported` now pass sanitized data
+* Fix: Removed output buffering that stayed open on plugin AJAX requests
+* Tweak: Admin notices only appear on the screens they apply to
+* Tweak: Clarified in the FAQ how manual and scheduled scans run
 
 = 1.3.0 =
 * Update: New admin design with a shared header and tabs (Scanner, Results, External Links, Omitted Sources, Errors, Settings), inheriting Admin Help Docs colors when active
